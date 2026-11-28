@@ -1146,15 +1146,17 @@
 
   renderEditableMatrix();
   applyModeChrome();
-  goStep(1);
 
   if(savedState && isCheckMode){
-    setStatus("已继承第一阶段矩阵：" + stateDescription(savedState) + "。你可以直接进入下一步核对，也可以重新上传。", "ok");
+    goStep(3);
+  } else {
+    goStep(1);
   }
 })();
 </script>
 </body>
 </html>
+
 
 
 
