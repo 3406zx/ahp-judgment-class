@@ -1,0 +1,1127 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AHP 判断矩阵上传识别</title>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<style>
+  :root{
+    --bg:#f5f6f8;
+    --surface:#ffffff;
+    --fg:#202833;
+    --muted:#697386;
+    --line:#dfe4eb;
+    --line-strong:#c8cfda;
+    --brand:#2456d6;
+    --brand-strong:#1c44ac;
+    --brand-soft:#e8efff;
+    --ok:#137a60;
+    --ok-soft:#e2f3ed;
+    --warn:#9a5a00;
+    --warn-soft:#fff1dc;
+    --danger:#b33a4a;
+    --danger-soft:#fde8eb;
+    --de:#2456d6;
+    --uk:#c83d55;
+    --my:#178564;
+    --shadow:0 1px 2px rgba(19,32,51,.06);
+  }
+
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg);
+    color:var(--fg);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",system-ui,sans-serif;
+    line-height:1.5;
+    -webkit-font-smoothing:antialiased;
+  }
+  button,input{font:inherit}
+
+  .app-header{
+    border-bottom:1px solid var(--line);
+    background:color-mix(in srgb,var(--surface) 90%,transparent);
+    backdrop-filter:blur(8px);
+    position:sticky;top:0;z-index:20;
+  }
+  .header-inner{
+    max-width:1080px;margin:0 auto;padding:14px 20px;
+    display:flex;gap:14px;align-items:center;justify-content:space-between;
+  }
+  .brand{display:flex;gap:12px;align-items:center;min-width:0}
+  .brand-mark{
+    width:36px;height:36px;flex:0 0 36px;border-radius:8px;
+    background:var(--brand);color:#fff;display:grid;place-items:center;
+    font-weight:700;font-size:14px;
+  }
+  .brand-text{min-width:0}
+  h1{font-size:19px;font-weight:650;margin:0;line-height:1.3}
+  .subtitle{color:var(--muted);font-size:12px;margin:3px 0 0}
+
+  main{max-width:1080px;margin:0 auto;padding:22px 20px 44px}
+
+  .steps{
+    display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:18px;
+  }
+  .step-btn{
+    border:1px solid var(--line);background:var(--surface);color:var(--muted);
+    border-radius:8px;padding:10px 12px;text-align:left;cursor:pointer;
+    display:flex;gap:9px;align-items:center;
+  }
+  .step-btn .step-num{
+    width:24px;height:24px;flex:0 0 24px;border-radius:50%;
+    background:var(--bg);border:1px solid var(--line);color:var(--muted);
+    display:grid;place-items:center;font-size:12px;font-weight:700;
+  }
+  .step-btn.active{background:var(--brand);border-color:var(--brand);color:#fff}
+  .step-btn.active .step-num{background:rgba(255,255,255,.18);border-color:rgba(255,255,255,.4);color:#fff}
+  .step-btn.done{color:var(--brand);border-color:color-mix(in srgb,var(--brand) 35%,var(--line))}
+  .step-btn.done .step-num{background:var(--brand-soft);border-color:color-mix(in srgb,var(--brand) 25%,var(--line));color:var(--brand)}
+
+  .panel{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:22px;box-shadow:var(--shadow)}
+  .panel + .panel{margin-top:14px}
+  .panel-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;margin-bottom:16px}
+  .panel-title{margin:0;font-size:20px;font-weight:650}
+  .panel-desc{color:var(--muted);margin:4px 0 0;max-width:720px}
+
+  .upload-card{
+    display:block;border:1.5px dashed var(--line-strong);border-radius:8px;
+    background:var(--bg);padding:24px;cursor:pointer;text-align:center;
+    transition:border-color .2s ease,background .2s ease;
+  }
+  .upload-card:hover{border-color:var(--brand);background:var(--brand-soft)}
+  .upload-card input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+  .upload-icon{
+    width:54px;height:54px;margin:0 auto 12px;border-radius:50%;
+    background:var(--surface);border:1px solid var(--line);display:grid;place-items:center;color:var(--brand);
+  }
+  .upload-title{font-weight:650;margin:0}
+  .upload-hint{color:var(--muted);font-size:13px;margin:8px 0 0}
+
+  #preview{
+    display:none;max-width:100%;max-height:420px;margin:0 auto 14px;
+    border-radius:8px;border:1px solid var(--line);background:#fff;
+  }
+
+  .status{
+    display:none;margin-top:14px;border-radius:8px;padding:11px 13px;
+    border:1px solid var(--line);background:var(--bg);color:var(--muted);font-size:14px;
+  }
+  .status.show{display:block}
+  .status.working{border-color:color-mix(in srgb,var(--brand) 35%,var(--line));background:var(--brand-soft);color:var(--brand)}
+  .status.error{border-color:color-mix(in srgb,var(--danger) 35%,var(--line));background:var(--danger-soft);color:var(--danger)}
+  .status.ok{border-color:color-mix(in srgb,var(--ok) 35%,var(--line));background:var(--ok-soft);color:var(--ok)}
+
+  .actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+  .btn{
+    border:1px solid var(--line);background:var(--surface);color:var(--fg);
+    border-radius:8px;padding:10px 14px;cursor:pointer;text-decoration:none;display:inline-flex;gap:8px;align-items:center;justify-content:center;
+  }
+  .btn:hover{border-color:var(--brand);color:var(--brand)}
+  .btn.primary{background:var(--brand);border-color:var(--brand);color:#fff}
+  .btn.primary:hover{background:var(--brand-strong);border-color:var(--brand-strong);color:#fff}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+
+  .preview-thumb{
+    width:110px;height:80px;object-fit:cover;border:1px solid var(--line);border-radius:8px;background:#fff;
+  }
+  .matrix-scroll{overflow-x:auto;margin-top:14px}
+  table.matrix{border-collapse:collapse;min-width:520px;width:100%}
+  table.matrix th,table.matrix td{
+    border:1px solid var(--line);padding:10px;text-align:center;min-width:92px;height:46px;
+  }
+  table.matrix th{background:var(--bg);font-size:13px;color:var(--muted)}
+  table.matrix .row-head{background:var(--bg);font-weight:650;color:var(--fg);min-width:100px}
+  table.matrix td.readonly{background:#fafbfc;color:var(--muted)}
+  table.matrix input{
+    width:100%;min-width:74px;border:1px solid var(--line);border-radius:6px;
+    padding:7px 8px;text-align:center;background:#fff;color:var(--fg);
+  }
+  table.matrix input:focus{outline:2px solid var(--brand);outline-offset:1px;border-color:var(--brand)}
+  table.matrix .bad-cell input,table.matrix .bad-cell{background:var(--danger-soft);border-color:var(--danger);color:var(--danger)}
+  table.matrix .bad-cell input{background:#fff;color:var(--danger)}
+
+  .country-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+  .field-note{color:var(--muted);font-size:13px;margin-top:8px}
+
+  .verdict{border-radius:8px;padding:14px 16px;border:1px solid var(--line);display:flex;gap:10px;align-items:flex-start}
+  .verdict.ok{background:var(--ok-soft);border-color:color-mix(in srgb,var(--ok) 35%,var(--line));color:var(--ok)}
+  .verdict.warn{background:var(--warn-soft);border-color:color-mix(in srgb,var(--warn) 35%,var(--line));color:var(--warn)}
+  .verdict.danger{background:var(--danger-soft);border-color:color-mix(in srgb,var(--danger) 35%,var(--line));color:var(--danger)}
+  .verdict strong{display:block;font-size:16px}
+  .verdict p{margin:5px 0 0}
+
+  .metric-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:14px}
+  .metric{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:13px}
+  .metric-label{color:var(--muted);font-size:12px;margin-bottom:6px}
+  .metric-value{font-size:23px;font-weight:700;letter-spacing:0}
+
+  .bars{margin-top:16px}
+  .bar-row{display:grid;grid-template-columns:130px 1fr 72px;gap:12px;align-items:center;margin:10px 0}
+  .bar-name{font-weight:650}
+  .bar-track{height:14px;background:var(--bg);border:1px solid var(--line);border-radius:7px;overflow:hidden}
+  .bar-fill{height:100%;border-radius:7px;transition:width .3s ease}
+  .bar-pct{text-align:right;font-variant-numeric:tabular-nums}
+
+  .fix-hint{color:var(--danger);background:var(--danger-soft);border:1px solid color-mix(in srgb,var(--danger) 35%,var(--line));border-radius:8px;padding:11px 13px;margin-top:14px;font-size:14px}
+  .ok-hint{color:var(--ok);background:var(--ok-soft);border:1px solid color-mix(in srgb,var(--ok) 35%,var(--line));border-radius:8px;padding:11px 13px;margin-top:14px;font-size:14px}
+
+  .knowledge-section{margin-top:22px;padding-top:20px;border-top:1px solid var(--line)}
+  .knowledge-section > h2{margin:0 0 12px;font-size:17px;font-weight:650}
+  .knowledge-intro{color:var(--muted);font-size:13px;line-height:1.65;margin:0 0 14px;max-width:760px}
+  .knowledge-flow{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+  .knowledge-flow-item{display:inline-flex;align-items:center;gap:6px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px 9px;font-size:12px;color:var(--muted)}
+  .knowledge-flow-item strong{color:var(--fg);font-weight:650}
+  .knowledge-flow-arrow{color:var(--brand);font-weight:700}
+  .knowledge-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .knowledge-card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px;box-shadow:var(--shadow)}
+  .knowledge-card h3{font-size:14px;font-weight:650;margin:0 0 10px;display:flex;gap:8px;align-items:center}
+  .knowledge-num{width:24px;height:24px;flex:0 0 24px;border-radius:6px;background:var(--brand-soft);color:var(--brand-strong);display:grid;place-items:center;font-size:12px;font-weight:700}
+  .knowledge-card p{font-size:13px;color:var(--muted);margin:8px 0 0;line-height:1.65}
+  .knowledge-card p strong{color:var(--fg)}
+  .formula{font-family:"Cambria Math","Times New Roman",serif;font-size:15px;font-variant-numeric:tabular-nums;margin:10px 0 0;display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+  .formula-fraction{display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;margin:0 3px;line-height:1.15}
+  .formula-fraction > span{display:block;text-align:center;padding:2px 7px}
+  .formula-fraction .top{border-bottom:1px solid currentColor}
+  .knowledge-values{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}
+  .knowledge-value{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 8px;font-size:12px;font-variant-numeric:tabular-nums}
+  .knowledge-value b{font-weight:650}
+  .knowledge-matrix-wrap{overflow-x:auto;margin-top:8px}
+  table.knowledge-matrix{border-collapse:collapse;width:100%;min-width:250px;text-align:center;font-size:12px;font-variant-numeric:tabular-nums}
+  table.knowledge-matrix th,table.knowledge-matrix td{border:1px solid var(--line);padding:6px 8px;background:var(--surface)}
+  table.knowledge-matrix th{background:var(--bg);color:var(--muted);font-weight:600}
+  table.ri-table{margin-top:8px;min-width:360px}
+  @media (max-width:720px){.knowledge-grid{grid-template-columns:1fr}}
+
+  @media (max-width:720px){
+    main{padding:16px 12px 32px}
+    .panel{padding:16px}
+    .steps{gap:6px}
+    .step-btn{display:block;padding:9px 8px;font-size:12px}
+    .step-btn .step-num{width:20px;height:20px;font-size:11px;margin-bottom:4px}
+    table.matrix{min-width:440px}
+    table.matrix th,table.matrix td{padding:8px;min-width:76px}
+    .metric-grid{grid-template-columns:repeat(2,1fr)}
+    .bar-row{grid-template-columns:92px 1fr 58px}
+  }
+</style>
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-mark">AHP</div>
+        <div class="brand-text">
+          <h1 id="app-title">政策环境判断矩阵上传识别</h1>
+          <div class="subtitle" id="app-subtitle">德国 · 英国 · 马来西亚</div>
+        </div>
+      </div>
+      <div class="brand-mark" id="step-badge" aria-label="当前步骤">1</div>
+    </div>
+  </header>
+
+  <main>
+    <div class="steps two-step" role="tablist" aria-label="操作步骤">
+      <button class="step-btn active" type="button" data-goto="1" aria-selected="true">
+        <span class="step-num">1</span><span>上传手写矩阵</span>
+      </button>
+      <button class="step-btn" type="button" data-goto="2" aria-selected="false">
+        <span class="step-num">2</span><span>核对识别结果</span>
+      </button>
+      <button class="step-btn" type="button" data-goto="3" aria-selected="false" id="step-3-btn" hidden>
+        <span class="step-num">3</span><span>检查一致性</span>
+      </button>
+    </div>
+
+    <section class="panel" id="panel-1">
+      <div class="panel-head">
+        <div>
+          <h2 class="panel-title">上传手写判断矩阵</h2>
+          <p class="panel-desc">请拍摄清晰的手写 3×3 矩阵照片。程序会尝试识别矩阵数字，识别后你仍然可以手动修改。</p>
+        </div>
+      </div>
+      <label class="upload-card" for="photo-input">
+        <input id="photo-input" type="file" accept="image/*" capture="environment">
+        <img id="preview" alt="矩阵照片预览">
+        <div id="upload-placeholder">
+          <div class="upload-icon">
+            <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/><circle cx="12" cy="13" r="3"/></svg>
+          </div>
+          <p class="upload-title">点击拍照或选择照片</p>
+          <p class="upload-hint">建议正对矩阵拍摄，保证数字清晰、表格完整</p>
+        </div>
+      </label>
+      <div class="status" id="ocr-status" role="status" aria-live="polite"></div>
+      <div class="actions">
+        <button class="btn" id="manual-btn" type="button">没有照片，手动填写</button>
+        <button class="btn primary" id="go-step-2" type="button" disabled>下一步：核对识别结果</button>
+      </div>
+    </section>
+
+    <section class="panel" id="panel-2" hidden>
+      <div class="panel-head">
+        <div>
+          <h2 class="panel-title">核对识别结果</h2>
+          <p class="panel-desc">请检查自动识别出的判断矩阵。修改任意一个上方单元格后，下方会自动生成对应倒数。</p>
+        </div>
+        <img class="preview-thumb" id="step2-preview" alt="">
+      </div>
+      <div class="matrix-scroll" id="editable-matrix"></div>
+      <p class="field-note">判断矩阵对角线固定为 1。可输入整数，也可输入 1/3 这样的分数。</p>
+      <div class="actions">
+        <button class="btn" id="reupload-btn" type="button">重新上传</button>
+        <button class="btn" id="rerun-btn" type="button">重新识别</button>
+        <button class="btn primary" id="check-btn" type="button" hidden>检查一致性</button>
+      </div>
+    </section>
+
+    <section class="panel" id="panel-3" hidden>
+      <div class="panel-head">
+        <div>
+          <h2 class="panel-title">一致性检验结果</h2>
+          <p class="panel-desc">系统会根据当前判断矩阵计算权重、最大特征值、CI、RI 与 CR。</p>
+        </div>
+      </div>
+      <div id="verdict"></div>
+      <div class="metric-grid">
+        <div class="metric"><div class="metric-label">λ<sub>max</sub></div><div class="metric-value" id="lambda-value">—</div></div>
+        <div class="metric"><div class="metric-label">CI</div><div class="metric-value" id="ci-value">—</div></div><div class="metric"><div class="metric-label">RI</div><div class="metric-value" id="ri-value">0.58</div></div>
+        <div class="metric"><div class="metric-label">CR</div><div class="metric-value" id="cr-value">—</div></div>
+      </div>
+      <div class="bars">
+        <h3>权重结果</h3>
+        <div id="weight-bars"></div>
+      </div>
+      <div class="matrix-scroll" id="result-matrix"></div>
+      <div id="result-hint"></div>
+      <section class="knowledge-section" id="knowledge-section">
+        <h2>一致性检验知识与计算步骤</h2>
+        <p class="knowledge-intro">判断矩阵构造完成后，需要检验其逻辑一致性。完整流程是：由判断矩阵 A 求权重向量 w，再依次计算 Aw、λmax、CI，最后用 RI 换算成 CR，并与 0.10 比较。</p>
+        <div class="knowledge-flow">
+          <span class="knowledge-flow-item"><strong>A</strong> 判断矩阵</span>
+          <span class="knowledge-flow-arrow">→</span>
+          <span class="knowledge-flow-item"><strong>w</strong> 权重</span>
+          <span class="knowledge-flow-arrow">→</span>
+          <span class="knowledge-flow-item"><strong>Aw</strong> 加权结果</span>
+          <span class="knowledge-flow-arrow">→</span>
+          <span class="knowledge-flow-item"><strong>λmax</strong> 最大特征值</span>
+          <span class="knowledge-flow-arrow">→</span>
+          <span class="knowledge-flow-item"><strong>CI</strong> 一致性指标</span>
+          <span class="knowledge-flow-arrow">→</span>
+          <span class="knowledge-flow-item"><strong>CR</strong> 一致性比率</span>
+        </div>
+        <div class="knowledge-grid" id="knowledge-content"></div>
+      </section>
+      <div class="actions">
+        <button class="btn" id="back-edit-btn" type="button">返回修改矩阵</button>
+        <button class="btn primary" id="reupload-result-btn" type="button">重新上传一张</button>
+      </div>
+    </section>
+  </main>
+
+<script>
+(function(){
+  "use strict";
+
+  var COUNTRIES = [
+    { key:"DE", name:"德国", color:"var(--de)" },
+    { key:"UK", name:"英国", color:"var(--uk)" },
+    { key:"MY", name:"马来西亚", color:"var(--my)" }
+  ];
+
+  var PAIRS = [
+    { left:0, right:1, label:"德国 对 英国" },
+    { left:0, right:2, label:"德国 对 马来西亚" },
+    { left:1, right:2, label:"英国 对 马来西亚" }
+  ];
+
+  var RI_3 = 0.58;
+  var state = [1, 1, 1];
+  var currentStep = 1;
+  var currentImageUrl = null;
+  var currentFile = null;
+  var ocrBusy = false;
+  var recognizedOnce = false;
+  var isCheckMode = false;
+  var maxStep = isCheckMode ? 3 : 2;
+
+  function $(id){ return document.getElementById(id); }
+  function show(el){ if(el) el.hidden = false; }
+  function hide(el){ if(el) el.hidden = true; }
+
+  function clampRatio(v){
+    v = Number(v);
+    if(!isFinite(v)) return 1;
+    if(v < 1/9) v = 1/9;
+    if(v > 9) v = 9;
+    return v;
+  }
+
+  function signedRatioToNumber(v){
+    if(v === 0 || v === 1 || v === -1) return 1;
+    return v > 0 ? v : 1 / Math.abs(v);
+  }
+
+  function matrix(){
+    var p = state[0];
+    var q = state[1];
+    var r = state[2];
+    return [
+      [1, p, q],
+      [1/p, 1, r],
+      [1/q, 1/r, 1]
+    ];
+  }
+
+  function matVec(A, v){
+    var out = [0,0,0];
+    for(var i=0;i<3;i++){
+      var s=0;
+      for(var j=0;j<3;j++) s += A[i][j]*v[j];
+      out[i]=s;
+    }
+    return out;
+  }
+
+  function eigen(A){
+    var v=[1,1,1], nv;
+    for(var iter=0; iter<300; iter++){
+      nv = matVec(A, v);
+      var norm = Math.sqrt(nv[0]*nv[0]+nv[1]*nv[1]+nv[2]*nv[2]);
+      nv = [nv[0]/norm, nv[1]/norm, nv[2]/norm];
+      var diff = Math.max(Math.abs(nv[0]-v[0]), Math.abs(nv[1]-v[1]), Math.abs(nv[2]-v[2]));
+      v = nv;
+      if(diff < 1e-14) break;
+    }
+    var sum = v[0]+v[1]+v[2];
+    return [v[0]/sum, v[1]/sum, v[2]/sum];
+  }
+
+  function calc(){
+    var A = matrix();
+    var w = eigen(A);
+    var Av = matVec(A, w);
+    var ratios = w.map(function(weight, i){ return Av[i] / weight; });
+    var lambdaMax = (ratios[0]+ratios[1]+ratios[2]) / 3;
+    var ci = (lambdaMax - 3) / 2;
+    var cr = ci / RI_3;
+    return { A:A, w:w, Aw:Av, ratios:ratios, lambdaMax:lambdaMax, ci:ci, cr:cr };
+  }
+
+  function fmt(v, digits){
+    if(v === null || v === undefined || !isFinite(v)) return "—";
+    return Number(v).toFixed(digits === undefined ? 3 : digits);
+  }
+
+  function ratioDisplay(v){
+    if(Math.abs(v - Math.round(v)) < 1e-9) return String(Math.round(v));
+    var r = 1/v;
+    if(Math.abs(r - Math.round(r)) < 1e-9) return "1/" + Math.round(r);
+    return fmt(v, 2);
+  }
+
+  function countryChip(country){
+    return '<span class="country-dot" style="background:' + country.color + '"></span>' + country.name;
+  }
+
+  function renderEditableMatrix(){
+    var holder = $("editable-matrix");
+    var A = matrix();
+    var html = '<table class="matrix"><thead><tr><th></th>';
+    COUNTRIES.forEach(function(c){ html += '<th>' + countryChip(c) + '</th>'; });
+    html += '</tr></thead><tbody>';
+    for(var i=0;i<3;i++){
+      html += '<tr><td class="row-head">' + countryChip(COUNTRIES[i]) + '</td>';
+      for(var j=0;j<3;j++){
+        if(i === j){
+          html += '<td class="readonly">1</td>';
+        } else if(j > i){
+          var val = A[i][j];
+          html += '<td><input class="matrix-edit" type="text" inputmode="decimal" data-row="' + i + '" data-col="' + j + '" value="' + ratioDisplay(val) + '" aria-label="' + COUNTRIES[i].name + ' 对 ' + COUNTRIES[j].name + '"></td>';
+        } else {
+          html += '<td class="readonly" data-recip="' + j + '-' + i + '">' + ratioDisplay(A[i][j]) + '</td>';
+        }
+      }
+      html += '</tr>';
+    }
+    html += '</tbody></table>';
+    holder.innerHTML = html;
+    Array.prototype.forEach.call(holder.querySelectorAll(".matrix-edit"), function(input){
+      input.addEventListener("input", function(){
+        var i = parseInt(input.getAttribute("data-row"), 10);
+        var j = parseInt(input.getAttribute("data-col"), 10);
+        var parsed = parseRatio(input.value, i === 0 && j === 1 ? state[0] : (i === 0 && j === 2 ? state[1] : state[2]));
+        var idx = (i === 0 && j === 1) ? 0 : ((i === 0 && j === 2) ? 1 : 2);
+        state[idx] = parsed;
+        input.value = ratioDisplay(parsed);
+        var lower = holder.querySelector('[data-recip="' + j + '-' + i + '"]');
+        if(lower) lower.textContent = ratioDisplay(1 / parsed);
+        hide($("panel-3"));
+      });
+    });
+  }
+
+  function renderResultMatrix(inconsistent){
+    var holder = $("result-matrix");
+    var A = matrix();
+    var badCells = inconsistent ? {"0-1":true,"0-2":true,"1-2":true} : {};
+    var html = '<table class="matrix"><thead><tr><th></th>';
+    COUNTRIES.forEach(function(c){ html += '<th>' + countryChip(c) + '</th>'; });
+    html += '</tr></thead><tbody>';
+    for(var i=0;i<3;i++){
+      html += '<tr><td class="row-head">' + countryChip(COUNTRIES[i]) + '</td>';
+      for(var j=0;j<3;j++){
+        var key = Math.min(i,j) + "-" + Math.max(i,j);
+        var cls = (i !== j && badCells[key]) ? ' class="bad-cell"' : (i === j ? ' class="readonly"' : ' class="readonly"');
+        if(i === j) html += '<td class="readonly">1</td>';
+        else if(j > i) html += '<td' + cls + '>' + ratioDisplay(A[i][j]) + '</td>';
+        else html += '<td' + cls + '>' + ratioDisplay(A[i][j]) + '</td>';
+      }
+      html += '</tr>';
+    }
+    html += '</tbody></table>';
+    holder.innerHTML = html;
+  }
+
+  function parseRatio(str, fallback){
+    str = String(str || "").trim().replace(/[，,]/g, "");
+    var m = str.match(/^(\d+)\s*\/\s*(\d+)$/);
+    if(m){
+      var den = Number(m[2]);
+      if(den > 0) return clampRatio(Number(m[1]) / den);
+    }
+    var n = Number(str);
+    if(isFinite(n) && n > 0) return clampRatio(n);
+    return clampRatio(fallback);
+  }
+
+  function applyModeChrome(){
+    $("app-title").textContent = "政策环境判断矩阵上传识别";
+    $("app-subtitle").textContent = "上传识别 · 核对矩阵";
+    var step3 = document.querySelector('[data-goto="3"]');
+    if(step3) step3.hidden = !isCheckMode;
+    var checkBtn = $("check-btn");
+    if(checkBtn) checkBtn.style.display = isCheckMode ? "" : "none";
+    var knowledge = $("knowledge-section");
+    if(knowledge) knowledge.style.display = isCheckMode ? "" : "none";
+  }
+
+  function goStep(step){
+    currentStep = Math.max(1, Math.min(maxStep, step));
+    $("panel-1").hidden = currentStep !== 1;
+    $("panel-2").hidden = currentStep !== 2;
+    $("panel-3").hidden = currentStep !== 3;
+    $("step-badge").textContent = String(currentStep);
+    Array.prototype.forEach.call(document.querySelectorAll("[data-goto]"), function(btn){
+      var target = Number(btn.getAttribute("data-goto"));
+      btn.hidden = target > maxStep;
+      btn.classList.toggle("active", target === currentStep);
+      btn.classList.toggle("done", target < currentStep);
+      btn.setAttribute("aria-selected", target === currentStep ? "true" : "false");
+    });
+    if(currentStep === 2) renderEditableMatrix();
+    if(currentStep === 3 && $("panel-3").hidden === false) checkConsistency();
+    window.scrollTo({ top:0, behavior:"smooth" });
+  }
+
+  function setStatus(text, type){
+    var el = $("ocr-status");
+    if(!el) return;
+    el.textContent = text;
+    el.className = "status show " + (type || "");
+  }
+
+  function clearStatus(){
+    var el = $("ocr-status");
+    if(el) el.className = "status";
+  }
+
+  function onFilePicked(file){
+    currentFile = file;
+    currentImageUrl = URL.createObjectURL(file);
+    var preview = $("preview");
+    preview.src = currentImageUrl;
+    preview.style.display = "block";
+    $("upload-placeholder").style.display = "none";
+    $("step2-preview").src = currentImageUrl;
+    $("step2-preview").style.display = "block";
+    $("go-step-2").disabled = false;
+    runRecognition(file);
+  }
+
+    function otsuThreshold(gray, len){
+    var hist = new Array(256);
+    for(var i=0;i<256;i++) hist[i]=0;
+    for(var j=0;j<len;j++) hist[gray[j]]++;
+    var total=len;
+    var sum=0;
+    for(var t=0;t<256;t++) sum += t*hist[t];
+    var sumB=0,wB=0,maxVar=0,threshold=127;
+    for(var k=0;k<256;k++){
+      wB += hist[k];
+      if(wB===0) continue;
+      var wF=total-wB;
+      if(wF===0) break;
+      sumB += k*hist[k];
+      var mB=sumB/wB;
+      var mF=(sum-sumB)/wF;
+      var between=wB*wF*(mB-mF)*(mB-mF);
+      if(between>maxVar){
+        maxVar=between;
+        threshold=k;
+      }
+    }
+    return threshold;
+  }
+
+  function removeLongLines(canvas, darkThreshold){
+    var ctx=canvas.getContext("2d",{willReadFrequently:true});
+    var w=canvas.width, h=canvas.height;
+    var id=ctx.getImageData(0,0,w,h);
+    var d=id.data;
+    var minH=Math.max(35, Math.round(w*0.16));
+    var minV=Math.max(35, Math.round(h*0.16));
+    function dark(x,y){ return d[(y*w+x)*4] < darkThreshold; }
+    function clearRun(y,x0,x1){
+      for(var x=x0;x<=x1;x++){
+        var idx=(y*w+x)*4;
+        d[idx]=255; d[idx+1]=255; d[idx+2]=255; d[idx+3]=255;
+      }
+    }
+    var x,y,start;
+    for(y=0;y<h;y++){
+      x=0;
+      while(x<w){
+        if(dark(x,y)){
+          start=x;
+          while(x<w && dark(x,y)) x++;
+          if(x-start>=minH) clearRun(y,start,x-1);
+        } else {
+          x++;
+        }
+      }
+    }
+    for(x=0;x<w;x++){
+      y=0;
+      while(y<h){
+        if(dark(x,y)){
+          start=y;
+          while(y<h && dark(x,y)) y++;
+          if(y-start>=minV){
+            for(var yy=start;yy<y;yy++){
+              var idx=(yy*w+x)*4;
+              d[idx]=255; d[idx+1]=255; d[idx+2]=255; d[idx+3]=255;
+            }
+          }
+        } else {
+          y++;
+        }
+      }
+    }
+    ctx.putImageData(id,0,0);
+  }
+  function preprocessImage(file){
+    return new Promise(function(resolve,reject){
+      var url=URL.createObjectURL(file);
+      var img=new Image();
+      img.onload=function(){
+        try{
+          var targetMax=2200;
+          var naturalMax=Math.max(img.naturalWidth,img.naturalHeight);
+          var scale=Math.max(1, Math.min(2.4, targetMax/naturalMax));
+          var src=document.createElement("canvas");
+          src.width=Math.max(1, Math.round(img.naturalWidth*scale));
+          src.height=Math.max(1, Math.round(img.naturalHeight*scale));
+          var sctx=src.getContext("2d",{willReadFrequently:true});
+          sctx.drawImage(img,0,0,src.width,src.height);
+          var imageData=sctx.getImageData(0,0,src.width,src.height);
+          var data=imageData.data;
+          var len=src.width*src.height;
+          var gray=new Uint8ClampedArray(len);
+          var min=255,max=0;
+          for(var i=0;i<data.length;i+=4){
+            var g=Math.round(0.299*data[i]+0.587*data[i+1]+0.114*data[i+2]);
+            gray[i/4]=g;
+            if(g<min) min=g;
+            if(g>max) max=g;
+          }
+          var threshold=otsuThreshold(gray,len);
+          var range=Math.max(1,max-min);
+          function makeCanvas(mode){
+            var c=document.createElement("canvas");
+            c.width=src.width; c.height=src.height;
+            var cctx=c.getContext("2d",{willReadFrequently:true});
+            var cdata=cctx.createImageData(src.width,src.height);
+            var cd=cdata.data;
+            for(var k=0;k<len;k++){
+              var v;
+              if(mode==="binary"){
+                v=gray[k]>threshold?255:0;
+              } else {
+                v=Math.round((gray[k]-min)*255/range);
+              }
+              var idx=k*4;
+              cd[idx]=v; cd[idx+1]=v; cd[idx+2]=v; cd[idx+3]=255;
+            }
+            cctx.putImageData(cdata,0,0);
+            return c;
+          }
+          var grayCanvas=makeCanvas("gray");
+          var binaryCanvas=makeCanvas("binary");
+          removeLongLines(grayCanvas, 100);
+          removeLongLines(binaryCanvas, 128);
+          URL.revokeObjectURL(url);
+          resolve([grayCanvas,binaryCanvas]);
+        }catch(err){
+          URL.revokeObjectURL(url);
+          reject(err);
+        }
+      };
+      img.onerror=function(){
+        URL.revokeObjectURL(url);
+        reject(new Error("图片读取失败"));
+      };
+      img.src=url;
+    });
+  }
+
+  function parseIntegerToken(str){
+    var s=String(str||"").replace(/\s+/g,"").replace(/[oO]/g,"0").replace(/[|Iil]/g,"1");
+    if(/^[1-9]$/.test(s)) return Number(s);
+    return null;
+  }
+
+  function parseCellNumber(str){
+    var s=String(str||"").replace(/\s+/g,"").replace(/[oO]/g,"0").replace(/[|Iil]/g,"1").replace(/[，,;；:：]/g," ");
+    var frac=s.match(/^(\d+)\s*\/\s*(\d+)$/);
+    if(frac){
+      var den=Number(frac[2]);
+      if(den>0){
+        var val=Number(frac[1])/den;
+        if(val>=1/9 && val<=9) return clampRatio(val);
+      }
+    }
+    if(/^[1-9]$/.test(s)){
+      return clampRatio(Number(s));
+    }
+    return null;
+  }
+
+  function mean(arr){
+    if(!arr.length) return 0;
+    var s=0;
+    for(var i=0;i<arr.length;i++) s+=arr[i];
+    return s/arr.length;
+  }
+
+  function clusterByGaps(values,k){
+    var sorted=values.slice().sort(function(a,b){return a-b;});
+    if(sorted.length<=k){
+      var out=[];
+      sorted.forEach(function(v){ out.push([v]); });
+      return out;
+    }
+    var gaps=[];
+    for(var i=0;i<sorted.length-1;i++){
+      gaps.push({cut:sorted[i], gap:sorted[i+1]-sorted[i]});
+    }
+    gaps.sort(function(a,b){return b.gap-a.gap;});
+    var cuts=gaps.slice(0,k-1).map(function(g){return g.cut;}).sort(function(a,b){return a-b;});
+    var groups=[];
+    sorted.forEach(function(v){
+      var idx=0;
+      while(idx<cuts.length && v>cuts[idx]) idx++;
+      if(!groups[idx]) groups[idx]=[];
+      groups[idx].push(v);
+    });
+    return groups;
+  }
+
+  function nearestGroupIndex(v,groups){
+    var best=0,bestDist=Infinity;
+    for(var i=0;i<groups.length;i++){
+      var d=Math.abs(v-mean(groups[i]));
+      if(d<bestDist){bestDist=d;best=i;}
+    }
+    return best;
+  }
+
+  function parseCellNumberFromWords(words){
+    if(!words || words.length===0) return null;
+    var sorted=words.slice().sort(function(a,b){return a.x-b.x;});
+    var joined=sorted.map(function(w){return w.text;}).join(" ");
+    var val=parseCellNumber(joined);
+    if(val!==null){
+      return {val:val, confidence:mean(sorted.map(function(w){return w.confidence;}))};
+    }
+    var ints=[];
+    sorted.forEach(function(w){
+      var n=parseIntegerToken(w.text);
+      if(n!==null) ints.push({n:n, confidence:w.confidence});
+    });
+    if(ints.length>=2){
+      var first=ints[0], second=ints[1];
+      if(first.n>=1 && first.n<=9 && second.n>=1 && second.n<=9){
+        return {val:clampRatio(first.n/second.n), confidence:mean([first.confidence,second.confidence])};
+      }
+    }
+    if(ints.length===1){
+      return {val:clampRatio(ints[0].n), confidence:ints[0].confidence};
+    }
+    return null;
+  }
+
+  function extractMatrixFromWords(words){
+    words=words||[];
+    var valid=[];
+    for(var i=0;i<words.length;i++){
+      var w=words[i];
+      var bbox=w.bbox;
+      if(!bbox) continue;
+      var text=String(w.text||"");
+      var probe=parseCellNumber(text);
+      if(probe===null) continue;
+      valid.push({
+        text:text,
+        x:(bbox.x0+bbox.x1)/2,
+        y:(bbox.y0+bbox.y1)/2,
+        confidence:Number(w.confidence)||0
+      });
+    }
+    if(valid.length<3) return null;
+    var xs=valid.map(function(item){return item.x;});
+    var ys=valid.map(function(item){return item.y;});
+    var xg=clusterByGaps(xs,3);
+    var yg=clusterByGaps(ys,3);
+    if(xg.length<3 || yg.length<3) return null;
+    var cells={};
+    valid.forEach(function(item){
+      var c=nearestGroupIndex(item.x,xg);
+      var r=nearestGroupIndex(item.y,yg);
+      var key=r+"-"+c;
+      if(!cells[key]) cells[key]=[];
+      cells[key].push(item);
+    });
+    function cellValue(r,c){
+      var arr=cells[r+"-"+c];
+      if(arr) return parseCellNumberFromWords(arr);
+      return null;
+    }
+    function reciprocalOrDirect(r,c){
+      var direct=cellValue(r,c);
+      if(direct) return direct;
+      var opposite=cellValue(c,r);
+      if(opposite) return {val:1/opposite.val, confidence:opposite.confidence};
+      return null;
+    }
+    var p=reciprocalOrDirect(0,1);
+    var q=reciprocalOrDirect(0,2);
+    var rr=reciprocalOrDirect(1,2);
+    if(!p || !q || !rr) return null;
+    return {
+      state:[p.val,q.val,rr.val],
+      cellCount:Object.keys(cells).length,
+      confidence:mean([p.confidence,q.confidence,rr.confidence])
+    };
+  }
+
+  function parseOcrNumbers(text){
+    var cleaned = String(text || "")
+      .replace(/[|Iil]/g, "1")
+      .replace(/[oO]/g, "0")
+      .replace(/[·•]/g, " ")
+      .replace(/[，,;；:：]/g, " ");
+    var tokens = cleaned.split(/\s+/).filter(Boolean);
+    var numbers = [];
+    tokens.forEach(function(token){
+      var t = token.replace(/[^0-9/.\-]/g, "");
+      if(!t) return;
+      var frac = t.match(/^(\d+)\s*\/\s*(\d+)$/);
+      if(frac){
+        var den = Number(frac[2]);
+        if(den > 0){
+          var v = Number(frac[1]) / den;
+          if(v >= 1/9 && v <= 9) numbers.push(v);
+        }
+      } else {
+        var n = Number(t);
+        if(isFinite(n) && n >= 1/9 && n <= 9) numbers.push(n);
+      }
+    });
+    return numbers;
+  }
+
+  function fillFromOcr(text){
+    var nums = parseOcrNumbers(text);
+    if(nums.length === 0){
+      throw new Error("没有识别到数字，请手动填写矩阵。");
+    }
+    var p, q, r;
+    if(nums.length >= 9){
+      p = nums[1];
+      q = nums[2];
+      r = nums[5];
+    } else if(nums.length >= 3){
+      p = nums[0];
+      q = nums[1];
+      r = nums[2];
+    } else if(nums.length === 1){
+      p = nums[0];
+      q = 1;
+      r = 1;
+    } else {
+      p = nums[0];
+      q = nums[1] || 1;
+      r = 1;
+    }
+    state = [clampRatio(p), clampRatio(q), clampRatio(r)];
+    recognizedOnce = true;
+    renderEditableMatrix();
+  }
+
+  function runRecognition(file){
+    if(ocrBusy) return;
+    if(!window.Tesseract){
+      setStatus("自动识别组件未能加载，请点击“下一步”后手动核对矩阵。", "error");
+      $("go-step-2").disabled = false;
+      return;
+    }
+    ocrBusy = true;
+    $("go-step-2").disabled = true;
+    setStatus("正在识别手写矩阵，请稍候…", "working");
+    preprocessImage(file).then(function(canvases){
+      return Tesseract.createWorker("eng", 1, {
+        logger: function(m){
+          if(m && m.status === "recognizing text" && m.progress){
+            setStatus("正在识别手写矩阵… " + Math.round(m.progress*100) + "%", "working");
+          }
+        }
+      }).then(function(worker){
+        return worker.setParameters({
+          tessedit_char_whitelist: "0123456789/",
+          tessedit_pageseg_mode: "11",
+          preserve_interword_spaces: "1"
+        }).then(function(){
+          var jobs = canvases.map(function(canvas){
+            return worker.recognize(canvas).then(function(result){
+              return {
+                text: result && result.data ? result.data.text : "",
+                words: result && result.data && result.data.words ? result.data.words : []
+              };
+            });
+          });
+          return Promise.all(jobs).then(function(results){
+            return worker.terminate().catch(function(){}).then(function(){ return results; });
+          });
+        });
+      });
+    }).then(function(results){
+      var best = null, bestScore = -Infinity;
+      results.forEach(function(res){
+        var m = extractMatrixFromWords(res.words);
+        var score = m ? m.cellCount * 100 + m.confidence : -1;
+        if(score > bestScore){
+          bestScore = score;
+          best = {res:res, m:m};
+        }
+      });
+      if(best && best.m){
+        state = best.m.state;
+        recognizedOnce = true;
+        renderEditableMatrix();
+        setStatus("识别完成：已定位 " + best.m.cellCount + " 个数字单元格，请核对并修改识别错误。", "ok");
+      } else {
+        var fallbackText = (best && best.res && best.res.text) ? best.res.text : ((results[0] && results[0].text) || "");
+        fillFromOcr(fallbackText);
+        setStatus("识别完成，请重点核对矩阵数字并修改识别错误。", "ok");
+      }
+      $("go-step-2").disabled = false;
+      ocrBusy = false;
+    }).catch(function(err){
+      ocrBusy = false;
+      $("go-step-2").disabled = false;
+      setStatus("自动识别未完成，可以手动填写矩阵。原因：" + (err && err.message ? err.message : "未知错误"), "error");
+      renderEditableMatrix();
+    });
+  }
+
+  function renderWeightBars(r){
+    var holder = $("weight-bars");
+    var html = "";
+    COUNTRIES.forEach(function(c, i){
+      var pct = r.w[i] * 100;
+      html += '<div class="bar-row">' +
+        '<div class="bar-name">' + countryChip(c) + '</div>' +
+        '<div class="bar-track"><div class="bar-fill" style="width:' + pct.toFixed(2) + '%;background:' + c.color + '"></div></div>' +
+        '<div class="bar-pct">' + fmt(pct, 1) + '%</div>' +
+      '</div>';
+    });
+    holder.innerHTML = html;
+  }
+
+  function knowledgeMatrixHtml(A){
+    var names = ["德国","英国","马来西亚"];
+    var html = '<div class="knowledge-matrix-wrap"><table class="knowledge-matrix"><tbody><tr><th></th>';
+    for(var j=0;j<3;j++) html += '<th>' + names[j] + '</th>';
+    html += '</tr>';
+    for(var i=0;i<3;i++){
+      html += '<tr><th>' + names[i] + '</th>';
+      for(var j=0;j<3;j++) html += '<td>' + ratioDisplay(A[i][j]) + '</td>';
+      html += '</tr>';
+    }
+    html += '</tbody></table></div>';
+    return html;
+  }
+
+  function formulaFrac(top,bottom){
+    return '<span class="formula-fraction"><span class="top">' + top + '</span><span>' + bottom + '</span></span>';
+  }
+
+  function renderKnowledge(r, passed){
+    var names = ["德国","英国","马来西亚"];
+    var html = '';
+
+    html += '<article class="knowledge-card"><h3><span class="knowledge-num">1</span>判断矩阵 A</h3>' +
+      knowledgeMatrixHtml(r.A) +
+      '<p><strong>A</strong> 是当前判断矩阵。<strong>a<sub>ij</sub></strong> 表示第 i 个方案相对第 j 个方案的重要性。对角线固定为 1，下三角与上三角互为倒数，即 a<sub>ji</sub> = 1 / a<sub>ij</sub>。</p></article>';
+
+    var wv = '';
+    r.w.forEach(function(v, i){ wv += '<span class="knowledge-value">' + names[i] + ' <b>' + fmt(v, 4) + '</b></span>'; });
+    html += '<article class="knowledge-card"><h3><span class="knowledge-num">2</span>权重向量 w</h3><div class="knowledge-values">' + wv + '</div>' +
+      '<p><strong>w</strong> 是归一化后的权重向量，三个分量相加等于 1。本程序采用主特征向量法近似计算：将 A 反复乘以初始向量并归一化，直到收敛。数值越大，表示该方案在当前政策环境下的相对重要性越高。</p></article>';
+
+    var awv = '';
+    r.Aw.forEach(function(v, i){ awv += '<span class="knowledge-value">Aw<sub>' + (i+1) + '</sub> = <b>' + fmt(v, 4) + '</b></span>'; });
+    html += '<article class="knowledge-card"><h3><span class="knowledge-num">3</span>加权向量 Aw</h3><div class="knowledge-values">' + awv + '</div>' +
+      '<p><strong>Aw = A × w</strong>。它表示用权重向量对判断矩阵做一次重新加权，得到的结果用于计算 λmax。</p></article>';
+
+    var ratioChips = '';
+    r.ratios.forEach(function(ratio, i){ ratioChips += '<span class="knowledge-value">λ<sub>' + (i+1) + '</sub> = <b>' + fmt(ratio, 4) + '</b></span>'; });
+    html += '<article class="knowledge-card"><h3><span class="knowledge-num">4</span>最大特征值 λmax</h3>' +
+      '<div class="formula">λ<sub>max</sub> = ' + formulaFrac('1','3') + ' × Σ ' + formulaFrac('Aw<sub>i</sub>','w<sub>i</sub>') + '</div>' +
+      '<div class="knowledge-values">' + ratioChips + '<span class="knowledge-value">λmax = <b>' + fmt(r.lambdaMax, 4) + '</b></span></div>' +
+      '<p><strong>λmax</strong> 是各 λ<sub>i</sub> = Aw<sub>i</sub> / w<sub>i</sub> 的平均值。完全一致时 λmax = n = 3；λmax 越大，通常表示判断冲突越明显。</p></article>';
+
+    html += '<article class="knowledge-card"><h3><span class="knowledge-num">5</span>一致性指标 CI</h3>' +
+      '<div class="formula">CI = ' + formulaFrac('λ<sub>max</sub> − n','n − 1') + ' = ' + formulaFrac(fmt(r.lambdaMax,4) + ' − 3','3 − 1') + ' = <b>' + fmt(r.ci,4) + '</b></div>' +
+      '<p><strong>CI</strong> 衡量判断矩阵偏离完全一致的程度。CI = 0 表示完全一致；CI 越大，不一致程度越大。</p></article>';
+
+    html += '<article class="knowledge-card"><h3><span class="knowledge-num">6</span>随机一致性指标 RI</h3>' +
+      '<div class="formula">n = 3，RI = 0.58</div>' +
+      '<div class="knowledge-matrix-wrap"><table class="knowledge-matrix ri-table"><thead><tr><th>矩阵阶数 n</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th></tr></thead><tbody><tr><th>RI</th><td>0</td><td>0</td><td>0.58</td><td>0.90</td><td>1.12</td></tr></tbody></table></div>' +
+      '<p><strong>RI</strong> 是随机生成的判断矩阵的 CI 平均值，用来消除矩阵阶数 n 对 CI 的影响。n=3 时取 RI=0.58。</p></article>';
+
+    html += '<article class="knowledge-card"><h3><span class="knowledge-num">7</span>一致性比率 CR</h3>' +
+      '<div class="formula">CR = ' + formulaFrac('CI','RI') + ' = ' + formulaFrac(fmt(r.ci,4),'0.58') + ' = <b>' + fmt(r.cr,4) + '</b></div>' +
+      '<p><strong>CR = CI / RI</strong>。通常以 <strong>CR &lt; 0.10</strong> 作为可接受标准：小于 0.10 通过，否则需要重新审视判断矩阵。</p></article>';
+
+    html += '<article class="knowledge-card"><h3><span class="knowledge-num">8</span>本次检验结论</h3>' +
+      '<div class="formula">CR = ' + fmt(r.cr,4) + '，判定：<strong>' + (passed ? '通过' : '未通过') + '</strong></div>' +
+      '<p>' + (passed ? '当前矩阵具有可接受的一致性，可以继续使用计算得到的权重结果。' : '当前矩阵存在明显判断冲突，请返回上一步修改标红的判断值后重新检查。') + '</p></article>';
+
+    $("knowledge-content").innerHTML = html;
+  }
+  function checkConsistency(){
+    var r = calc();
+    var passed = r.cr < 0.10;
+    $("lambda-value").textContent = fmt(r.lambdaMax);
+    $("ci-value").textContent = fmt(r.ci);
+    $("ri-value").textContent = fmt(RI_3, 2);
+    $("cr-value").textContent = fmt(r.cr);
+    renderWeightBars(r);
+    renderResultMatrix(!passed);
+
+    var verdict = $("verdict");
+    if(passed){
+      verdict.className = "verdict ok";
+      verdict.innerHTML = '<strong>通过一致性检验</strong><p>CR = ' + fmt(r.cr) + '，小于 0.10，判断矩阵具有可接受的一致性。</p>';
+    } else {
+      verdict.className = "verdict danger";
+      verdict.innerHTML = '<strong>未通过一致性检验</strong><p>CR = ' + fmt(r.cr) + '，大于或等于 0.10。红色单元格所在的判断需要重新审视。</p>';
+    }
+
+    var hint = $("result-hint");
+    if(passed){
+      hint.className = "ok-hint";
+      hint.innerHTML = "矩阵内部一致性良好，可以继续使用当前权重结果。";
+    } else {
+      hint.className = "fix-hint";
+      hint.innerHTML = "红色单元格之间形成了判断矛盾。请返回修改至少一个红色判断值，再重新检查一致性。";
+    }
+    if(isCheckMode) renderKnowledge(r, passed);
+  }
+
+  $("photo-input").addEventListener("change", function(e){
+    var file = e.target.files && e.target.files[0];
+    if(file) onFilePicked(file);
+  });
+
+  $("manual-btn").addEventListener("click", function(){
+    clearStatus();
+    $("go-step-2").disabled = false;
+    goStep(2);
+  });
+
+  $("go-step-2").addEventListener("click", function(){
+    goStep(2);
+  });
+
+  $("reupload-btn").addEventListener("click", function(){
+    goStep(1);
+  });
+
+  $("reupload-result-btn").addEventListener("click", function(){
+    $("photo-input").value = "";
+    currentImageUrl = null;
+    currentFile = null;
+    $("preview").style.display = "none";
+    $("upload-placeholder").style.display = "block";
+    $("go-step-2").disabled = true;
+    clearStatus();
+    goStep(1);
+  });
+
+  $("rerun-btn").addEventListener("click", function(){
+    if(currentFile){
+      runRecognition(currentFile);
+    } else if(window.Tesseract){
+      setStatus("请先返回上一步上传照片。", "error");
+    } else {
+      setStatus("自动识别组件不可用，请直接手动修改矩阵。", "error");
+    }
+  });
+
+  $("check-btn").addEventListener("click", function(){
+    goStep(3);
+  });
+
+  $("back-edit-btn").addEventListener("click", function(){
+    goStep(2);
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll("[data-goto]"), function(btn){
+    btn.addEventListener("click", function(){
+      var target = Number(btn.getAttribute("data-goto"));
+      if(target === 2 && !currentFile && !recognizedOnce){
+        $("go-step-2").disabled = false;
+      }
+      goStep(target);
+    });
+  });
+
+  renderEditableMatrix();
+  applyModeChrome();
+  goStep(1);
+})();
+</script>
+</body>
+</html>
+
+
+
+
+
+
+
+
