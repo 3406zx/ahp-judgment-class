@@ -350,6 +350,29 @@
   function show(el){ if(el) el.hidden = false; }
   function hide(el){ if(el) el.hidden = true; }
 
+  var STORAGE_KEY = "ahpJudgmentClassMatrixV1";
+  function persistState(){
+    try{
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ p:state[0], q:state[1], r:state[2] }));
+    }catch(err){}
+  }
+  function loadSavedState(){
+    try{
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if(!raw) return null;
+      var obj = JSON.parse(raw);
+      var p = clampRatio(Number(obj && obj.p));
+      var q = clampRatio(Number(obj && obj.q));
+      var r = clampRatio(Number(obj && obj.r));
+      if(!isFinite(p) || !isFinite(q) || !isFinite(r)) return null;
+      return [p,q,r];
+    }catch(err){
+      return null;
+    }
+  }
+  function stateDescription(arr){
+    return "德国-英国=" + ratioDisplay(arr[0]) + "，德国-马来西亚=" + ratioDisplay(arr[1]) + "，英国-马来西亚=" + ratioDisplay(arr[2]);
+  }
   function clampRatio(v){
     v = Number(v);
     if(!isFinite(v)) return 1;
@@ -458,6 +481,7 @@
         var lower = holder.querySelector('[data-recip="' + j + '-' + i + '"]');
         if(lower) lower.textContent = ratioDisplay(1 / parsed);
         hide($("panel-3"));
+        persistState();
       });
     });
   }
@@ -898,22 +922,29 @@
           }
         }
       }).then(function(worker){
-        return worker.setParameters({
-          tessedit_char_whitelist: "0123456789/",
-          tessedit_pageseg_mode: "11",
-          preserve_interword_spaces: "1"
-        }).then(function(){
-          var jobs = canvases.map(function(canvas){
-            return worker.recognize(canvas).then(function(result){
+        var combos = [
+          { canvas: canvases[0], psm: "11" },
+          { canvas: canvases[0], psm: "6" },
+          { canvas: canvases[1], psm: "11" }
+        ];
+        function recognizeWithPsm(combo){
+          return worker.setParameters({
+            tessedit_char_whitelist: "0123456789/",
+            tessedit_pageseg_mode: combo.psm,
+            preserve_interword_spaces: "1"
+          }).then(function(){
+            return worker.recognize(combo.canvas).then(function(result){
               return {
+                psm: combo.psm,
                 text: result && result.data ? result.data.text : "",
                 words: result && result.data && result.data.words ? result.data.words : []
               };
             });
           });
-          return Promise.all(jobs).then(function(results){
-            return worker.terminate().catch(function(){}).then(function(){ return results; });
-          });
+        }
+        var jobs = combos.map(recognizeWithPsm);
+        return Promise.all(jobs).then(function(results){
+          return worker.terminate().catch(function(){}).then(function(){ return results; });
         });
       });
     }).then(function(results){
@@ -1110,13 +1141,23 @@
     });
   });
 
+  var savedState = loadSavedState();
+  if(savedState) state = savedState;
+
   renderEditableMatrix();
   applyModeChrome();
   goStep(1);
+
+  if(savedState && isCheckMode){
+    setStatus("已继承第一阶段矩阵：" + stateDescription(savedState) + "。你可以直接进入下一步核对，也可以重新上传。", "ok");
+  }
 })();
 </script>
 </body>
 </html>
+
+
+
 
 
 
